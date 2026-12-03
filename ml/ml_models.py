@@ -11,7 +11,7 @@ sub_category_map, category_hierarchy, merchant cache, and the
 
 Labeling is now up to US:
 
-    1. `ml/bank_statement_processor.py` builds one clean, UNLABELED dataset
+    1. `ml/bank_statment_processor.py` builds one clean, UNLABELED dataset
        per person. The `main_category` and `sub_category` columns are empty
        on purpose.
     2. We hand-label some rows in that CSV (this IS our training data).
@@ -23,31 +23,9 @@ Labeling is now up to US:
 
 REPRODUCIBLE WORKFLOW
 ---------------------
-  STEP 1  Build the unlabeled dataset
-            uv run python -m ml.bank_statment_processor
-
-  STEP 2  Hand-label `main_category` and `sub_category` in the
-            generated CSV for as many rows as possible.
-
-  STEP 3  Install project dependencies
-            uv sync
-
-  STEP 4  Train and categorize transactions
-            uv run python -c "from ml.ml_models import train_and_categorize; train_and_categorize()"
-
-  STEP 5  Evaluate the original fixed baselines
-            uv run python -m ml.first_result --savanna savanna_transactions.csv
-            uv run python -m ml.first_result --jillian jillian_transactions_labeled.csv
-
-  STEP 6  Compare tuned models and amount multipliers
-            uv run python -m ml.model_comparison
-
-CROSS-PERSON EXPERIMENT (our project question)
-----------------------------------------------
-"Can a model trained on one person's bank statements correctly
-categorize the statements of another?"  To answer it we need a
-`person` column (A or B) in the CSV - add it by hand, then run
-cross_person_experiment() below.
+See SETUP.md for environment setup, preparing and labeling bank CSVs, and
+running the current within-person and cross-person comparisons. The comparison
+scripts take one labeled CSV per person; no extra person column is needed.
 
 MODULE ORGANIZATION
 -------------------
@@ -65,7 +43,7 @@ BASELINES AND COMPARISONS
   * Tuned KNN comparisons also select the amount multiplier and KNN
     parameters with cross-validation.
 
-DATASET COLUMNS WE WORK WITH (output of bank_statement_processor.py)
+DATASET COLUMNS WE WORK WITH (output of bank_statment_processor.py)
 --------------------------------------------------------------------
   date, description (original bank text), type,
   amount, main_category (blank), sub_category (blank), bank, account

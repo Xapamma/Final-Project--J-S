@@ -1,12 +1,17 @@
 """Cross-validated comparison for the KNN, random forest, and neural network models.
 
 Run from the project root:
-    uv run python -m ml.model_comparison
+    uv run python -m ml.model_comparison --output results/new_tuned_comparison
+    uv run python -m ml.model_comparison --person-a alex_transactions_labeled.csv --person-b sam_transactions_labeled.csv --output results/new_tuned_comparison
 
-The original first-result runner and fixed 5-NN models are not changed.
+The default inputs are savanna_transactions.csv and
+jillian_transactions_labeled.csv. --savanna and --jillian remain aliases for
+--person-a and --person-b. Output table labels are derived from CSV filenames.
+Choose a new output base to preserve existing tables. See SETUP.md.
 """
 
 import argparse
+from ml.person_labels import labeled_paths
 from pathlib import Path
 
 import pandas as pd
@@ -256,10 +261,8 @@ def write_cv_workflow_visual(path="results/media/cv_workflow.svg"):
 
 def cross_person_comparison(people):
     rows = []
-    for train_name, test_name in (
-        ("Savanna", "Jillian"),
-        ("Jillian", "Savanna"),
-    ):
+    names = list(people)
+    for train_name, test_name in ((names[0], names[1]), (names[1], names[0])):
         train = load_labeled(people[train_name])
         test = load_labeled(people[test_name])
         seen = test["description"].str.lower().isin(
@@ -307,15 +310,18 @@ def cross_person_comparison(people):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--savanna", default="savanna_transactions.csv",
-                        help="Savanna labeled CSV")
-    parser.add_argument("--jillian", default="jillian_transactions_labeled.csv",
-                        help="Jillian labeled CSV")
+    parser.add_argument("--person-a", "--savanna", dest="savanna", default="savanna_transactions.csv",
+                        help="Person A labeled CSV")
+    parser.add_argument("--person-b", "--jillian", dest="jillian", default="jillian_transactions_labeled.csv",
+                        help="Person B labeled CSV")
     parser.add_argument("--output", default="results/tuned_comparison",
                         help="base name for CSV tables, saved in a tables subfolder")
     args = parser.parse_args()
-    people = {"Savanna": load_dataset(args.savanna),
-              "Jillian": load_dataset(args.jillian)}
+    try:
+        paths = labeled_paths([args.savanna, args.jillian])
+    except ValueError as exc:
+        parser.error(str(exc))
+    people = {name: load_dataset(path) for name, path in paths}
     scores_by_person, selections = [], []
     for person, df in people.items():
         print(f"{person}: starting within-person comparison", flush=True)

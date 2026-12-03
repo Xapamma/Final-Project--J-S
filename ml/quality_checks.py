@@ -3,8 +3,9 @@ quality_checks.py
 =================
 Data-checkpoint quality checks for one person's processed transactions.
 
-Reports ONLY aggregate numbers (no descriptions), so the output file is safe
-to commit:
+The report includes aggregate checks, source filenames, and date ranges, but
+not transaction descriptions or amounts. Review it for identifying information
+before sharing:
     - rows per source file / bank / account, and date range
     - rows changed by the noise filter
     - possible duplicates, missing values, date gaps
@@ -13,6 +14,12 @@ to commit:
 Run from the project root:
     uv run python -m ml.quality_checks jillian
     uv run python -m ml.quality_checks jillian --labeled jillian_transactions_labeled.csv
+    uv run python -m ml.quality_checks alex --labeled alex_transactions_labeled.csv --output results/data_quality_alex.md
+
+The required positional argument is the person's .data folder name (for example,
+the name supplied to the processor's --person-a or --person-b). Without
+--labeled, the script reads <person>_transactions.csv. Custom CSV files must be
+added to .gitignore before saving them.
 """
 
 import argparse
@@ -21,7 +28,7 @@ import os
 
 import pandas as pd
 
-from ml.bank_statment_processor import DATA_FOLDER, NOISE_PATTERNS, PEOPLE
+from ml.bank_statment_processor import DATA_FOLDER, NOISE_PATTERNS, PEOPLE, person_name
 
 RESULTS_DIR = "results"
 
@@ -62,7 +69,7 @@ def raw_file_summary(person):
 
 
 def run_checks(person, labeled_csv=None, out=None):
-    processed_csv = PEOPLE[person]
+    processed_csv = PEOPLE.get(person, f"{person}_transactions.csv")
     df = pd.read_csv(labeled_csv or processed_csv, parse_dates=["date"],
                      keep_default_na=False, na_values=[""])  # "N/A" is a real sub-category
     blank_rows = int(df.isna().all(axis=1).sum())
@@ -147,7 +154,7 @@ def run_checks(person, labeled_csv=None, out=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("person", choices=sorted(PEOPLE))
+    parser.add_argument("person", type=person_name, help="person folder name under .data")
     parser.add_argument("--labeled", help="labeled CSV to use instead of the processor output")
     parser.add_argument("--output", help="where to write the report (default results/data_quality_<person>.md)")
     args = parser.parse_args()

@@ -2,13 +2,17 @@
 
 Usage:
     uv run python -m ml.make_figures
+    uv run python -m ml.make_figures --scores results/tables/new_tuned_comparison_scores.csv --ablation results/tables/new_ablation_scores.csv --media results/new_media
 
 Reads results/tables/tuned_comparison_nov19_scores.csv and
 results/tables/feature_ablation_scores.csv; writes accuracy_comparison.svg,
-macro_f1_comparison.svg and feature_amount_effect.svg.
+macro_f1_comparison.svg and feature_amount_effect.svg. Person labels are read
+from the input tables, which must describe the same people. The default command
+overwrites the published figure files; use --media to select another folder.
 """
 
 import argparse
+from html import escape
 from pathlib import Path
 
 import pandas as pd
@@ -20,12 +24,14 @@ METHOD_LABELS = {
     "random_forest": "Random forest",
     "neural_network": "Neural network",
 }
-PEOPLE = ["Savanna", "Jillian"]
-COLORS = {"Savanna": "#0072B2", "Jillian": "#E69F00"}
+COLORS = ["#0072B2", "#E69F00"]
 
 
 def bar_chart(scores, metric, title):
     """Grouped bar chart (one group per method, one bar per person)."""
+    people = list(scores.person.dropna().unique())
+    if len(people) != 2:
+        raise ValueError("Score table must contain exactly two people.")
     top, bottom, left, right = 70, 390, 80, 960
     height = bottom - top
     parts = [
@@ -43,20 +49,20 @@ def bar_chart(scores, metric, title):
     parts.append(f'<line x1="{left}" y1="{bottom}" x2="{right}" y2="{bottom}" stroke="#555" />')
     for k, (method, label) in enumerate(METHOD_LABELS.items()):
         center = 166 + 176 * k
-        for j, person in enumerate(PEOPLE):
+        for j, person in enumerate(people):
             value = scores.loc[(scores.person == person) & (scores.method == method), metric].iloc[0]
             # 38px bars, 6px apart: label centers sit 44px apart, wider than a 3-decimal label
             x = center - 41 + 44 * j
             h = value * height
-            parts.append(f'<rect x="{x}" y="{bottom - h:.2f}" width="38" height="{h:.2f}" fill="{COLORS[person]}" />')
+            parts.append(f'<rect x="{x}" y="{bottom - h:.2f}" width="38" height="{h:.2f}" fill="{COLORS[j]}" />')
             parts.append(f'<text x="{x + 19}" y="{bottom - h - 7:.2f}" font-size="12" '
                          f'text-anchor="middle">{value:.3f}</text>')
         parts.append(f'<text x="{center}" y="415" font-size="13" transform="rotate(-35 {center} 415)" '
                      f'text-anchor="end">{label}</text>')
-    parts.append('<rect x="390" y="500" width="14" height="14" fill="#0072B2" />'
-                 '<text x="412" y="512" font-size="14">Savanna</text>')
-    parts.append('<rect x="530" y="500" width="14" height="14" fill="#E69F00" />'
-                 '<text x="552" y="512" font-size="14">Jillian</text>')
+    for j, person in enumerate(people):
+        x = 300 + 250 * j
+        parts.append(f'<rect x="{x}" y="500" width="14" height="14" fill="{COLORS[j]}" />'
+                     f'<text x="{x + 22}" y="512" font-size="14">{escape(str(person))}</text>')
     parts.append("</g></svg>")
     return "\n".join(parts)
 
@@ -64,6 +70,9 @@ def bar_chart(scores, metric, title):
 def amount_effect_chart(ablation):
     """Horizontal diverging bars: within-person macro F1 change from adding amount."""
     pooled = ablation[(ablation.setting == "within") & (ablation.fold == "pooled")]
+    people = list(pooled.train_person.dropna().unique())
+    if len(people) != 2:
+        raise ValueError("Ablation table must contain exactly two people.")
     zero, scale = 465, 1700  # pixels per unit of macro F1
     parts = [
         '<svg xmlns="http://www.w3.org/2000/svg" width="850" height="410" viewBox="0 0 850 410">',
@@ -76,7 +85,7 @@ def amount_effect_chart(ablation):
         f'<line x1="{zero}" y1="75" x2="{zero}" y2="360" stroke="#4a5568" />',
     ]
     row = 0
-    for person in PEOPLE:
+    for person in people:
         for method in ["knn_tfidf", "knn_embeddings", "random_forest", "neural_network"]:
             sub = pooled[(pooled.train_person == person) & (pooled.method == method)]
             base = sub.loc[sub.feature_variant == "description", "macro_f1"].iloc[0]
@@ -108,6 +117,8 @@ def main():
     media.mkdir(parents=True, exist_ok=True)
     scores = pd.read_csv(args.scores)
     ablation = pd.read_csv(args.ablation, dtype={"fold": str})
+    if set(scores.person.dropna()) != set(ablation.loc[ablation.setting == "within", "train_person"].dropna()):
+        parser.error("score and ablation tables must describe the same people")
     outputs = {
         "accuracy_comparison.svg": bar_chart(scores, "accuracy", "Within-person accuracy"),
         "macro_f1_comparison.svg": bar_chart(scores, "macro_f1", "Within-person macro F1"),

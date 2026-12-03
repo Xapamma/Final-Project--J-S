@@ -9,16 +9,21 @@ sentence-embedding features.
     2. Cross-person (if both files are given): train on one, test on the
        other, in both directions.
 
-Writes results/first_result_nov05.md with scores and confusion matrices. Only
-category names and counts are written - no descriptions or amounts.
+By default, writes results/first_result_nov05.md with scores and confusion
+matrices; specify a different --output to preserve the published result. The
+report includes labels derived from filenames, category names, and counts,
+but no transaction descriptions or amounts.
 
-Run from the project root (point each flag at that person's LABELED csv):
-    uv run python -m ml.first_result --savanna savanna_transactions.csv
-    uv run python -m ml.first_result --jillian jillian_transactions_labeled.csv \
-                                     --savanna savanna_transactions.csv
+Run from the project root with one or both labeled CSVs:
+    uv run python -m ml.first_result --person-a savanna_transactions.csv --output results/new_first_result.md
+    uv run python -m ml.first_result --person-a alex_transactions_labeled.csv --person-b sam_transactions_labeled.csv --output results/new_first_result.md
+
+--savanna and --jillian remain aliases for --person-a and --person-b.
+See SETUP.md for input preparation and privacy instructions.
 """
 
 import argparse
+from ml.person_labels import labeled_paths
 import os
 
 import pandas as pd
@@ -106,15 +111,18 @@ def cross_person_section(train_name, train_df, test_name, test_df):
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--jillian", help="Jillian's labeled CSV")
-    parser.add_argument("--savanna", help="Savanna's labeled CSV")
+    parser.add_argument("--person-b", "--jillian", dest="jillian", help="Person B labeled CSV")
+    parser.add_argument("--person-a", "--savanna", dest="savanna", help="Person A labeled CSV")
     parser.add_argument("--output", default=OUTPUT,
                         help=f"where to write the markdown report (default {OUTPUT})")
     args = parser.parse_args()
-    people = {name: load_dataset(path) for name, path in
-              [("Jillian", args.jillian), ("Savanna", args.savanna)] if path}
+    try:
+        paths = labeled_paths([args.jillian, args.savanna])
+    except ValueError as exc:
+        parser.error(str(exc))
+    people = {name: load_dataset(path) for name, path in paths}
     if not people:
-        parser.error("give at least one of --jillian / --savanna")
+        parser.error("give at least one of --person-a / --person-b")
 
     lines = ["# First result: baseline, TF-IDF KNN, and embedding KNN (main_category)", "",
              "Models: `most_common` (always the most frequent training label), "
@@ -122,7 +130,7 @@ def main():
              "+ 5-NN, cosine), and "
              "`knn_embeddings` (all-MiniLM-L6-v2 sentence embeddings + standardized "
              "amount multiplied by 25 + 5-NN, cosine). "
-             "Rerun: `uv run python -m ml.first_result --jillian <csv> --savanna <csv>`", ""]
+             "Rerun: `uv run python -m ml.first_result --person-a <csv> --person-b <csv> --output <report>`", ""]
     for name, df in people.items():
         print(f"\n== {name} ==")
         lines += within_person_section(name, df)

@@ -1,9 +1,17 @@
 """Compare fixed feature sets on paired splits without saving transactions.
 
-Run: python -m ml.feature_ablation
-The output contains only aggregate scores and model configuration names.
+Run from the project root:
+    uv run python -m ml.feature_ablation --output results/tables/new_ablation_scores.csv
+    uv run python -m ml.feature_ablation --person-a alex_transactions_labeled.csv --person-b sam_transactions_labeled.csv --output results/tables/new_ablation_scores.csv
+
+Inputs default to savanna_transactions.csv and jillian_transactions_labeled.csv;
+--savanna and --jillian are aliases for --person-a and --person-b. Table labels
+come from the filenames. The output contains aggregate scores, labels, and
+model configuration names. Choose a new output file; use --resume only with the
+same inputs and settings. See SETUP.md.
 """
 import argparse
+from ml.person_labels import labeled_paths
 from pathlib import Path
 
 import numpy as np
@@ -134,13 +142,17 @@ def run(people, output, *, resume=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--savanna", default="savanna_transactions.csv")
-    parser.add_argument("--jillian", default="jillian_transactions_labeled.csv")
+    parser.add_argument("--person-a", "--savanna", dest="savanna", default="savanna_transactions.csv")
+    parser.add_argument("--person-b", "--jillian", dest="jillian", default="jillian_transactions_labeled.csv")
     parser.add_argument("--output", default="results/tables/feature_ablation_scores.csv")
     parser.add_argument("--resume", action="store_true",
                         help="resume an interrupted run only if data and settings are unchanged")
     args = parser.parse_args()
-    people = {"Savanna": ml.load_dataset(args.savanna), "Jillian": ml.load_dataset(args.jillian)}
+    try:
+        paths = labeled_paths([args.savanna, args.jillian])
+    except ValueError as exc:
+        parser.error(str(exc))
+    people = {name: ml.load_dataset(path) for name, path in paths}
     _cache_embeddings(people)
     run(people, args.output, resume=args.resume)
 

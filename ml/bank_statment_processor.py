@@ -4,7 +4,16 @@ Build one cleaned, unlabeled transaction CSV per person.
 Expected input layout:
     .data/<person>/<bank>/<account>.csv
 
-The headless pipeline is independent from the Streamlit upload workflow. The
+Run from the project root:
+    uv run python -m ml.bank_statment_processor
+    uv run python -m ml.bank_statment_processor --person-a alex --person-b sam
+
+Person A and Person B default to savanna and jillian. Custom names select the
+matching .data folders and write <person>_transactions.csv in the project root.
+Existing output files are overwritten. Add custom private outputs to
+.gitignore before saving them; see SETUP.md for the input layouts.
+
+The command-line pipeline is independent from the Streamlit upload workflow. The
 Streamlit app can still import individual statements and export its own
 session data.
 
@@ -18,8 +27,10 @@ someone decides. Decisions are remembered between runs.
 
 from __future__ import annotations
 
+import argparse
 import glob
 import os
+import re
 
 import numpy as np
 import pandas as pd
@@ -243,10 +254,27 @@ def process_person(person_folder: str) -> pd.DataFrame | None:
     return combined[OUTPUT_COLUMNS]
 
 
+def person_name(value: str) -> str:
+    """Accept a single folder name, not a path, for a person's input and output."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", value):
+        raise argparse.ArgumentTypeError("use only letters, numbers, underscores, and hyphens")
+    return value
+
+
 def main() -> None:
     """Build the configured per-person output files."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--person-a", type=person_name, default="savanna",
+                        help="Person A folder under .data (default: savanna)")
+    parser.add_argument("--person-b", type=person_name, default="jillian",
+                        help="Person B folder under .data (default: jillian)")
+    args = parser.parse_args()
+    if os.path.normcase(args.person_a) == os.path.normcase(args.person_b):
+        parser.error("Person A and Person B must have different folder names")
+    people = {name: PEOPLE.get(name, f"{name}_transactions.csv")
+              for name in (args.person_a, args.person_b)}
     written: list[str] = []
-    for person, output_csv in PEOPLE.items():
+    for person, output_csv in people.items():
         person_folder = os.path.join(DATA_FOLDER, person)
         print(f"\nProcessing {person} ({person_folder})")
         if not os.path.isdir(person_folder):

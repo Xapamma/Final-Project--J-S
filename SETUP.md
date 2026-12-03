@@ -11,7 +11,7 @@ STAT 486 Fall 2026 – Savanna & Jillian
 | `dashboard.py`, `app.py`, `pages/` | Streamlit entry point, statement processing, and dashboard pages |
 | `dashboard/` | Import, export and validation, analytics, search, budgets, and bank profiles |
 | `ml/bank_statment_processor.py`, `ml/quality_checks.py` | Build cleaned CSVs and produce data-quality reports |
-| `ml/ml_models.py`, `ml/first_result.py` | Model utilities and the earlier baseline and KNN experiment |
+| `ml/ml_models.py`, `ml/person_labels.py`, `ml/first_result.py` | Model utilities and the earlier baseline and KNN experiment |
 | `ml/model_comparison.py`, `ml/feature_ablation.py`, `ml/make_figures.py` | Tuned model comparison, feature experiments, and figures |
 | `docs/` | Project plan, category guide, earlier report, and checkpoint write-ups |
 | `results/` | Published results and data-quality reports, tables, and figures |
@@ -60,12 +60,11 @@ use separate CSVs for different accounts or statement periods. For example:
       credit card.csv
 ```
 
-The script currently looks only for the person folders `savanna` and `jillian`.
-To use different names or output filenames, edit `PEOPLE` near the top of
-[`ml/bank_statment_processor.py`](ml/bank_statment_processor.py). The script
-reads CSVs directly inside each bank folder, combines a person's files, and
-skips a person if their folder or bank CSVs are missing. `.data/` is private
-and ignored by Git.
+By default, Person A uses the folder `savanna` and Person B uses `jillian`.
+To use different folder names, pass them to the processor as shown below;
+you do not need to edit the code. The script reads CSVs directly inside each
+bank folder, combines a person's files, and skips a person if their folder or
+bank CSVs are missing. `.data/` is private and ignored by Git.
 
 **Folder and file names matter.** The processor matches each bank folder name
 to `goldenwest`, `sofi`, `capital one`, or `bank of america`; use these exact
@@ -85,7 +84,9 @@ export format. In `load_bank_file()` in
 renames `posting date` and `type`, Capital One converts separate `debit` and
 `credit` columns, Bank of America renames `transaction date`, and SoFi uses
 the common column names. All layouts must produce a date, description, and
-numeric amount; credit-card files also need a debit/credit type. For another
+numeric amount; credit-card rows must have a debit/credit type after
+conversion. Capital One creates that type from its separate debit and credit
+columns; other credit-card layouts need a `type` or `category type` column. For another
 bank or changed layout, add its name to `KNOWN_BANKS` and add or adjust the
 corresponding conversion in `load_bank_file()` so those fields and signs are
 correct. Add account keywords to `ACCOUNT_MAP` if needed. Review
@@ -100,6 +101,27 @@ Streamlit app's column-mapping flow for a new bank.
 # Build clean, UNLABELED datasets (one per person) from .data/
 uv run python -m ml.bank_statment_processor
 ```
+
+To use different people, create matching folders (for example, `.data/alex/`
+and `.data/sam/`) and run:
+
+```bash
+uv run python -m ml.bank_statment_processor --person-a alex --person-b sam
+```
+
+This writes `alex_transactions.csv` and `sam_transactions.csv` in the project
+root. Each name may contain letters, numbers, underscores, and hyphens; the two
+names must differ.
+Existing output files are overwritten.
+
+**Privacy warning:** Custom output filenames are not automatically ignored by
+Git. Add each private CSV path to `.gitignore` before creating or saving it;
+for example, add `/alex_transactions.csv` and `/sam_transactions.csv` on
+separate lines for files in the project root. Include any renamed labeled
+copies too. Check with `git check-ignore -v alex_transactions.csv` and
+`git status --short` before committing. Ignore rules do not protect files
+already tracked by Git. To run quality checks for a custom person, for example, use
+`uv run python -m ml.quality_checks alex`.
 
 Outputs:
 
@@ -159,11 +181,28 @@ Pages:
 
 Label transactions in the app or CSV and save each person's file separately.
 The current comparison runs both
-within-person and cross-person experiments on the two labeled files:
+within-person and cross-person experiments on the two labeled files. For custom
+people, pass their labeled files using `--person-a` and `--person-b` (the old
+`--savanna` and `--jillian` options still work). Person labels in the output
+come from the CSV filenames: `alex_transactions_labeled.csv` becomes `Alex`.
+The suffixes `_transactions`, `_labeled`, and `_transactions_labeled` are
+removed; underscores in the remaining name become spaces. Use different
+filenames that produce different labels. The generated labels appear in output
+tables and figures, so avoid sensitive filenames if those outputs will be shared.
+
+For the default filenames:
 
 ```bash
 uv run python -m ml.model_comparison --jillian jillian_transactions_labeled.csv --savanna savanna_transactions.csv --output results/new_tuned_comparison
 uv run python -m ml.feature_ablation --jillian jillian_transactions_labeled.csv --savanna savanna_transactions.csv --output results/tables/new_ablation_scores.csv
+```
+
+For example, after labeling the custom files as
+`alex_transactions_labeled.csv` and `sam_transactions_labeled.csv`, run:
+
+```bash
+uv run python -m ml.model_comparison --person-a alex_transactions_labeled.csv --person-b sam_transactions_labeled.csv --output results/new_tuned_comparison
+uv run python -m ml.feature_ablation --person-a alex_transactions_labeled.csv --person-b sam_transactions_labeled.csv --output results/tables/new_ablation_scores.csv
 ```
 
 The comparison command uses the `--output` name as a base for three CSV files
@@ -184,13 +223,21 @@ The original labeled data is private, so new data will produce different scores.
 To recreate the published figures from the committed tables, run
 `uv run python -m ml.make_figures`. This overwrites the corresponding SVGs in
 `results/media/`; use the script's `--scores`, `--ablation`, and `--media`
-options to use different tables or an alternate output folder.
+options to use different tables or an alternate output folder. For example,
+after running the two experiments with custom files and the output names above:
+
+```bash
+uv run python -m ml.make_figures --scores results/tables/new_tuned_comparison_scores.csv --ablation results/tables/new_ablation_scores.csv --media results/new_media
+```
+
+The figures take their person labels from the two tables, which must describe
+the same people.
 
 ## 6. Using your own bank exports (data instructions)
 
 * Put each person's exports under `.data/<person>/<bank>/` (for example,
-  `.data/savanna/sofi/sofi_checking.csv`). Person folders are `savanna` and
-  `jillian`.
+  `.data/savanna/sofi/sofi_checking.csv`). The default person folders are
+  `savanna` and `jillian`; use the processor flags above for other names.
 * The processor matches bank folder names to Goldenwest, SoFi, Capital One,
   or Bank of America and infers the account from the filename. Check its
   printed matches. For other bank layouts, use the app's column-mapping UI.
@@ -207,7 +254,7 @@ options to use different tables or an alternate output folder.
    .data\
      savanna\
        sofi\sofi_checking.csv
-       goldenwest\goldenwest_credit.csv
+       goldenwest\credit card.csv
      jillian\
        bank of america\boa_credit_card.csv
    ```
