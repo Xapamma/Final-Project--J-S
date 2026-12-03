@@ -142,3 +142,27 @@ Cross-person (embedding KNN, accuracy / macro F1): train Savanna → test Jillia
 **Informative error.** Training on Savanna and testing on Jillian, no tuned model beat the most-common baseline's accuracy (best 0.528 vs. 0.534), even though macro F1 was much higher (0.286 vs. 0.070). The models recognize some of Jillian's less common categories but miss enough of her dominant Food & Dining category (53% of her rows vs. 35% of Savanna's) to fall below a constant guess. So we conclude that a model trained on one person does not reliably transfer to another, and the result depends on whose data it was trained on.
 
 **What changed and next step.** There is no single best model: a neural network led for Savanna and TF-IDF KNN for Jillian. Amount helped within each person (7 of 8 comparisons) but transferred inconsistently across people (5 of 8). Tuning and oversampling improved Jillian's scores substantially compared with Nov 12 (0.586 / 0.385 → 0.745 / 0.623). Next, we will train on the combined dataset, check whether amount separates same-merchant purchases like snacks vs. fuel, and evaluate subcategories. More detail: [evidence and interpretation](docs/evidence-and-interpretation.md).
+
+
+### 2026-12-03 ? Reproduction Draft
+
+**Code-and-results-complete draft.** The [final results draft](results/final_results_nov19.md) presents the methods, tables, figures, interpretation, and limitations, with links to the [tuned comparison code](ml/model_comparison.py) and [feature ablation code](ml/feature_ablation.py). The [setup guide](SETUP.md) explains how to prepare and label compatible data and run the analysis. The older [project report](docs/report.md) describes the first checkpoint and does not contain the final results.
+
+**Main result.** The best tuned within-person model differed by person: Savanna's neural network achieved 0.657 accuracy and 0.542 macro F1, while Jillian's TF-IDF KNN achieved 0.745 and 0.623. Cross-person transfer was less reliable: training on Savanna and testing on Jillian, no tuned model beat the most-common baseline's accuracy (best 0.528 vs. 0.534). Adding amount improved within-person macro F1 in 7 of 8 fixed-setting comparisons. The [final results](results/final_results_nov19.md) explain the baseline, both transfer directions, and feature comparisons.
+
+**Known gaps.** The experiments predict main categories only; subcategories and training on a combined dataset remain unevaluated. Data from two people, rare categories, and differing account and category coverage limit generalization. Near-duplicate descriptions can cross folds, and the neural network's early-stopping split can contain oversampled repeats. See [evaluation and limitations](results/final_results_nov19.md#evaluation-and-limitations) for details. The original labeled transactions are private, so exact published scores require those files; using your own exports reproduces the workflow, not necessarily the same numbers.
+
+**Preparing bank CSVs.** Put each person's bank exports directly in `.data/<person>/<bank>/`, using separate CSVs for accounts and statement periods. The processor currently looks for the `savanna` and `jillian` person folders and supports `goldenwest`, `sofi`, `capital one`, and `bank of america` bank folders. Account filenames matter: use names such as `checking.csv`, `savings.csv`, or `credit card.csv`, and check the resulting bank and account values. The [bank statement setup instructions](SETUP.md#prepare-bank-statements) show the folder layout and explain where to update person names, bank layouts, account mappings, and cleaning rules in the processor. The Streamlit app also offers column mapping for other bank layouts.
+
+**Setup and run from the repository root.** Install [uv](https://docs.astral.sh/uv/); the committed `.python-version`, `pyproject.toml`, and `uv.lock` specify Python 3.13 and the locked environment. Place exports under `.data/<person>/<bank>/` and label the standardized CSVs as described in the [setup guide](SETUP.md). The comparison commands below expect the two labeled files at the given paths; substitute your paths if needed. Embedding experiments also need the pretrained `all-MiniLM-L6-v2` model downloaded or cached.
+
+```bash
+uv sync --locked
+uv run python -m ml.bank_statment_processor
+# Label both datasets using the app or a CSV editor before running the experiments.
+uv run streamlit run dashboard.py
+uv run python -m ml.model_comparison --jillian jillian_transactions_labeled.csv --savanna savanna_transactions.csv --output results/new_tuned_comparison
+uv run python -m ml.feature_ablation --jillian jillian_transactions_labeled.csv --savanna savanna_transactions.csv --output results/tables/new_ablation_scores.csv
+```
+
+The comparison writes score, selection, and cross-person CSVs under `results/tables/`; the ablation writes its own score table. These new output names preserve the published tables. See [SETUP.md](SETUP.md#5-ml-workflow-our-project-question) for output details and [final results](results/final_results_nov19.md) for the published figures and interpretation.

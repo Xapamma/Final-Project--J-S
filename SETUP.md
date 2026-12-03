@@ -1,32 +1,22 @@
 # Setup & Run Instructions
 
 STAT 486 Fall 2026 – Savanna & Jillian
-Updated: October 27, 2026
-
-This repo has **two tools side by side**:
-
-1. **Script pipeline** – normalizes raw bank CSVs into one clean table
-   (`ml/bank_statment_processor.py` → `savanna_transactions.csv` +
-   `jillian_transactions.csv`),
-   plus the ML experiments that answer our project question (`ml/ml_models.py`).
-2. **Streamlit dashboard** – the interactive labeling/import tool
-   (`streamlit run dashboard.py`).
-
-They use compatible transaction fields, but remain separate workflows: the app
-stores uploaded data in the current Streamlit session, while the processor
-writes one headless dataset per person.
 
 ## Repository layout
 
 | Path | Contents |
 |------|----------|
-| `dashboard.py`, `app.py`, `pages/` | The Streamlit app (Home / Process statements / Overview / Analytics / Budget) |
-| `dashboard/` | The app's shared modules: import, export/validation, analytics, fuzzy search, budget PDF/Excel export, bank layout profiles |
-| `ml/` | Headless dataset builder (`bank_statment_processor.py`) and ML experiments (`ml_models.py`) |
-| `docs/` | `project-plan.md`, `report.md`, `CATEGORY_GUIDE.md` |
-| `tests/` | Unit tests for the import/export pipeline |
-| `results/media/`, `results/tables/` | Report graphics and tuned-comparison tables |
-| `.data/` | Private raw bank CSVs — **never committed** (see README privacy notes) |
+| `README.md`, `SETUP.md` | Project overview, checkpoint log, and setup instructions |
+| `pyproject.toml`, `uv.lock`, `.python-version` | Dependencies, locked versions, and Python version |
+| `dashboard.py`, `app.py`, `pages/` | Streamlit entry point, statement processing, and dashboard pages |
+| `dashboard/` | Import, export and validation, analytics, search, budgets, and bank profiles |
+| `ml/bank_statment_processor.py`, `ml/quality_checks.py` | Build cleaned CSVs and produce data-quality reports |
+| `ml/ml_models.py`, `ml/first_result.py` | Model utilities and the earlier baseline and KNN experiment |
+| `ml/model_comparison.py`, `ml/feature_ablation.py`, `ml/make_figures.py` | Tuned model comparison, feature experiments, and figures |
+| `docs/` | Project plan, category guide, earlier report, and checkpoint write-ups |
+| `results/` | Published results and data-quality reports, tables, and figures |
+| `tests/` | Tests for data processing, quality checks, and experiments |
+| `.data/` | Local private raw bank CSVs and duplicate reviews; not committed |
 
 ## 1. Prerequisites
 
@@ -36,12 +26,75 @@ writes one headless dataset per person.
 ## 2. Install the environment
 
 ```bash
-uv sync
+uv sync --locked
 ```
 
-This installs everything in `pyproject.toml` into the project's `.venv`.
+Run commands from the repository root. This creates the project `.venv` using
+`pyproject.toml` and the committed `uv.lock`; `--locked` checks that the lock
+file is current. uv can install the Python version specified by `.python-version`.
 
-## 3. Script pipeline (headless / reproducible run)
+## 3. Script pipeline (reproducible run)
+
+The script pipeline cleans bank CSVs and saves a separate transaction file for
+each person. It runs from the command line without opening the Streamlit app.
+The repository also includes ML experiments for analyzing the labeled files.
+
+### Prepare bank statements
+
+Export transactions as CSV files from each bank. In the repository's `.data/`
+folder, create a folder for each person and, inside it, a separate folder for
+each bank they use. Put the bank's CSV exports directly in that bank folder;
+use separate CSVs for different accounts or statement periods. For example:
+
+```text
+.data/
+  savanna/
+    sofi/
+      checking.csv
+      savings.csv
+    goldenwest/
+      credit card.csv
+  jillian/
+    bank of america/
+      checking.csv
+      credit card.csv
+```
+
+The script currently looks only for the person folders `savanna` and `jillian`.
+To use different names or output filenames, edit `PEOPLE` near the top of
+[`ml/bank_statment_processor.py`](ml/bank_statment_processor.py). The script
+reads CSVs directly inside each bank folder, combines a person's files, and
+skips a person if their folder or bank CSVs are missing. `.data/` is private
+and ignored by Git.
+
+**Folder and file names matter.** The processor matches each bank folder name
+to `goldenwest`, `sofi`, `capital one`, or `bank of america`; use these exact
+folder names to avoid an unintended match. It infers the account from each
+CSV's filename using `ACCOUNT_MAP`: `checking`, `savings`, `credit card` or
+`cc`, `imm` (money market), and `gold` (gold account). Use a clear account
+name such as `checking.csv` or `credit card.csv`. Multiple exports for the
+same account can be placed in the same folder with distinct names, such as
+`checking_2025.csv` and `checking_2026.csv`. Matching is approximate and
+always selects a closest match, so inspect the printed bank matches and the
+`bank` and `account` values in the output, especially for unfamiliar names.
+
+**Supported layouts and changes.** The processor handles the current exports
+for Goldenwest, SoFi, Capital One, and Bank of America; a bank may change its
+export format. In `load_bank_file()` in
+[`ml/bank_statment_processor.py`](ml/bank_statment_processor.py), Goldenwest
+renames `posting date` and `type`, Capital One converts separate `debit` and
+`credit` columns, Bank of America renames `transaction date`, and SoFi uses
+the common column names. All layouts must produce a date, description, and
+numeric amount; credit-card files also need a debit/credit type. For another
+bank or changed layout, add its name to `KNOWN_BANKS` and add or adjust the
+corresponding conversion in `load_bank_file()` so those fields and signs are
+correct. Add account keywords to `ACCOUNT_MAP` if needed. Review
+`NOISE_PATTERNS` as well: matching descriptions are removed automatically.
+Test the changes with representative exports and inspect the resulting dates,
+amount signs, accounts, and rows before labeling. Alternatively, use the
+Streamlit app's column-mapping flow for a new bank.
+
+### Run the processor
 
 ```bash
 # Build clean, UNLABELED datasets (one per person) from .data/
@@ -56,9 +109,36 @@ Outputs:
   The description is the original bank text; the processor keeps a separate
   internal duplicate-review key but does not export it.
 * `main_category` / `sub_category` start **blank on purpose**. Fill them in by
-  hand (the app is the easiest way) or with the ML models once implemented.
+  hand in a CSV editor or with the app, using the category guide.
+
+### Cleaned CSV template
+
+Both the bank statement processor and the Streamlit app produce a CSV with
+one transaction per row and these headers in this exact order:
+
+| date | description | type | amount | main_category | sub_category | bank | account |
+|------|-------------|------|-------:|---------------|--------------|------|---------|
+| 2025-01-15 | EXAMPLE GROCERY | debit | -25.50 | Food & Dining | Groceries | Example Bank | Checking |
+| 2025-01-16 | EXAMPLE PAYROLL | credit | 1000.00 | | | Example Bank | Checking |
+
+These are fictional examples. `date` is the transaction date, `description`
+is the original bank text, `type` is debit or credit, and `amount` is signed
+(negative for spending and positive for income). `bank` and `account` identify
+the source. The two category fields can both be blank until labeling; fill
+both using [the category guide](docs/CATEGORY_GUIDE.md) before model analysis.
+
+To obtain this file, either run the processor above, which writes the CSVs
+locally in the project root, or use **Process statements** in the Streamlit
+app to upload and review your exports, then select **Download transactions**
+to save the cleaned CSV. The app can also label the rows before download.
+Keep these files private.
 
 ## 4. Streamlit app (interactive labeling)
+
+The Streamlit dashboard is an interactive alternative for importing and labeling
+transactions. Its CSV download uses the same fields as the processor output.
+Uploaded data stays in the current Streamlit session, so download your work to
+keep a copy.
 
 ```bash
 uv run streamlit run dashboard.py
@@ -77,8 +157,8 @@ Pages:
 
 ## 5. ML workflow (our project question)
 
-Label transactions in the app or CSV, then use `uv sync` to install the
-dependencies listed in `pyproject.toml`. The current comparison runs both
+Label transactions in the app or CSV and save each person's file separately.
+The current comparison runs both
 within-person and cross-person experiments on the two labeled files:
 
 ```bash
@@ -95,22 +175,25 @@ graphics are in `results/media/`; the workflow-graphic writer defaults to that
 folder. Choose new output names to preserve earlier results. The feature-ablation
 runner saves aggregate scores as it progresses; use `--resume` only when the
 input data and experiment settings have not changed. Both commands keep the
-source CSVs private. The original `ml.first_result` runner remains available
-to reproduce the earlier checkpoint.
+source CSVs private. The embedding models require the pretrained
+`all-MiniLM-L6-v2` model to be downloaded on first use or already cached.
+The original `ml.first_result` runner remains available for the earlier checkpoint.
+See [the final results](results/final_results_nov19.md) for published results and limitations.
+The original labeled data is private, so new data will produce different scores.
 
-To train models and export predicted categories separately, run:
-
-```bash
-uv run python -c "from ml.ml_models import train_and_categorize; train_and_categorize()"
-```
+To recreate the published figures from the committed tables, run
+`uv run python -m ml.make_figures`. This overwrites the corresponding SVGs in
+`results/media/`; use the script's `--scores`, `--ablation`, and `--media`
+options to use different tables or an alternate output folder.
 
 ## 6. Using your own bank exports (data instructions)
 
 * Put each person's exports under `.data/<person>/<bank>/` (for example,
   `.data/savanna/sofi/sofi_checking.csv`). Person folders are `savanna` and
   `jillian`.
-* Known layouts (Goldenwest, SoFi, Capital One) are auto-detected by filename;
-  the Streamlit app also has a column-mapping UI for other banks.
+* The processor matches bank folder names to Goldenwest, SoFi, Capital One,
+  or Bank of America and infers the account from the filename. Check its
+  printed matches. For other bank layouts, use the app's column-mapping UI.
 * **Privacy:** raw statements and the labeled dataset are private per our plan —
   do not commit `.data/` or labeled CSVs. To reproduce, run the pipeline on
   your own bank exports.
@@ -135,40 +218,30 @@ uv run python -c "from ml.ml_models import train_and_categorize; train_and_categ
    uv run python -m ml.bank_statment_processor
    ```
 
-   This creates `savanna_transactions.csv` and `jillian_transactions.csv`.
-   Open those files in the labeling workflow, fill in `main_category` and
-   `sub_category`, and save the labeled copies somewhere private. The
-   processor's generated CSVs are ignored by Git.
+   This writes `savanna_transactions.csv` and `jillian_transactions.csv` for
+   the people with input files. Existing files with those names are overwritten,
+   so move labeled copies to a safe private location first. Review possible
+   duplicates in `.data/<person>/duplicates_review.csv`: enter `keep` or
+   `remove` and rerun the processor. Blank decisions keep all copies. Label
+   `main_category` and `sub_category` in the app or a CSV editor and save the
+   labeled copies privately. The default filenames used below are
+   `savanna_transactions.csv` and `jillian_transactions_labeled.csv`.
 
-3. Before running the experiment, confirm that both labeled files are local
-   and that the required columns are present:
+3. Before running the experiments, confirm that both labeled files exist and
+   contain the columns shown in the cleaned CSV template. Use the filenames
+   above or substitute your own paths in the experiment commands.
 
-   ```powershell
-   uv run python -c "import pandas as pd; from pathlib import Path; files=['jillian_transactions_labeled.csv','savanna_transactions.csv']; required={'date','description','type','amount','main_category','sub_category','bank','account'}; [print(f'{f}: {len(pd.read_csv(f))} rows') or (_ for _ in ()).throw(ValueError(f'{f} is missing {required-set(pd.read_csv(f).columns)}')) for f in files if Path(f).exists()]"
-   ```
-
-4. Run the first-result experiment. It writes only aggregate scores,
-   category-level metrics, and confusion matrices to
-   `results/first_result_nov05.md`; it does not write descriptions or amounts:
-
-   **PowerShell:**
-
-   ```powershell
-   uv run python -m ml.first_result `
-     --jillian jillian_transactions_labeled.csv `
-     --savanna savanna_transactions.csv
-   ```
-
-   **Bash / Git Bash:**
+4. Run the tuned comparison and feature ablation using the commands in
+   [ML workflow](#5-ml-workflow-our-project-question). Choose output names
+   that do not overwrite published results. To reproduce the earlier checkpoint
+   instead, specify a new output file:
 
    ```bash
-   uv run python -m ml.first_result \
-     --jillian jillian_transactions_labeled.csv \
-     --savanna savanna_transactions.csv
+   uv run python -m ml.first_result --jillian jillian_transactions_labeled.csv --savanna savanna_transactions.csv --output results/new_first_result.md
    ```
 
 5. Before committing documentation or code, verify that private files are
-   ignored. The command should print nothing for the private CSV names:
+   ignored:
 
    ```powershell
    git check-ignore -v ".data\savanna\sofi\sofi_checking.csv" `
@@ -179,7 +252,9 @@ uv run python -c "from ml.ml_models import train_and_categorize; train_and_categ
    ```
 
    `git check-ignore` should print an ignore rule for each path. The private
-   files should not appear in `git status --short`. Do not use `git add -f` on
+   files should not appear in `git status --short`. Only the listed filenames
+   and paths are covered by these rules; check any other private output path
+   before committing. Do not use `git add -f` on
    private files. If one appears in `git status`, stop and remove it from the
    staging area before committing.
 
@@ -198,4 +273,4 @@ Run after any change that touches importing, onboarding, or export logic.
   fields, an invalid date or amount, or only half of a category pair. Categories
   may be left blank, but Main Category and Sub Category must be filled together.
 * New bank CSV won't parse → use the app's "Other / new bank" flow and map the
-  columns; then note the layout below `dashboard/bank_profiles.json`.
+  columns. The processor only supports the bank layouts listed above.
