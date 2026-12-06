@@ -5,7 +5,8 @@ STAT 486 Fall 2026 project – Savanna & Jillian
 This project builds on the import approach from [Streamlit-Budget-Dashboard](https://github.com/Xapamma/Streamlit-Budget-Dashboard), but replaces its rule-based categorization.
 
 **Route:** C – Build a dataset and use it in a reproducible ML pipeline  
-**Project plan:** [docs/project-plan.md](docs/project-plan.md)
+**Project plan:** [docs/project-plan.md](docs/project-plan.md)  
+**Final report:** [report.md](report.md)
 
 ## Data and privacy
 
