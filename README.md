@@ -32,7 +32,7 @@ Then follow [SETUP.md](SETUP.md): build the clean dataset from the command line 
 | `dashboard/` | Shared app modules: import, export/validation, analytics, search, budget export, bank profiles |
 | `ml/` | Headless dataset pipeline (`bank_statment_processor.py`), data checks (`quality_checks.py`), and ML experiments (`ml_models.py`, `first_result.py`, `model_comparison.py`, `feature_ablation.py`, `make_figures.py`) |
 | `results/` | Generated outputs: data-quality checks and model results (category names and counts only, no transactions) |
-| `docs/` | `project-plan.md`, `report.md`, `CATEGORY_GUIDE.md` |
+| `docs/` | Project plan, category guide, and checkpoint write-ups |
 | `tests/` | Unit tests |
 | `.data/` | Private raw bank CSVs (gitignored) |
 
@@ -147,7 +147,7 @@ Cross-person (embedding KNN, accuracy / macro F1): train Savanna → test Jillia
 
 ### 2026-12-03 – Reproduction Draft
 
-**Code-and-results-complete draft.** The [final results draft](results/final_results_nov19.md) presents the methods, tables, figures, interpretation, and limitations, with links to the [tuned comparison code](ml/model_comparison.py) and [feature ablation code](ml/feature_ablation.py). The [setup guide](SETUP.md) explains how to prepare and label compatible data and run the analysis. The older [project report](docs/report.md) describes the first checkpoint and does not contain the final results.
+**Code-and-results-complete draft.** The [final results draft](results/final_results_nov19.md) presents the methods, tables, figures, interpretation, and limitations, with links to the [tuned comparison code](ml/model_comparison.py) and [feature ablation code](ml/feature_ablation.py). The [setup guide](SETUP.md) explains how to prepare and label compatible data and run the analysis.
 
 **Main result.** The best tuned within-person model differed by person: Savanna's neural network achieved 0.657 accuracy and 0.542 macro F1, while Jillian's TF-IDF KNN achieved 0.745 and 0.623. Cross-person transfer was less reliable: training on Savanna and testing on Jillian, no tuned model beat the most-common baseline's accuracy (best 0.528 vs. 0.534). Adding amount improved within-person macro F1 in 7 of 8 fixed-setting comparisons. The [final results](results/final_results_nov19.md) explain the baseline, both transfer directions, and feature comparisons.
 

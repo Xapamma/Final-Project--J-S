@@ -13,7 +13,7 @@ STAT 486 Fall 2026 – Savanna & Jillian
 | `ml/bank_statment_processor.py`, `ml/quality_checks.py` | Build cleaned CSVs and produce data-quality reports |
 | `ml/ml_models.py`, `ml/person_labels.py`, `ml/first_result.py` | Model utilities and the earlier baseline and KNN experiment |
 | `ml/model_comparison.py`, `ml/feature_ablation.py`, `ml/make_figures.py` | Tuned model comparison, feature experiments, and figures |
-| `docs/` | Project plan, category guide, earlier report, and checkpoint write-ups |
+| `docs/` | Project plan, category guide, and checkpoint write-ups |
 | `results/` | Published results and data-quality reports, tables, and figures |
 | `tests/` | Tests for data processing, quality checks, and experiments |
 | `.data/` | Local private raw bank CSVs and duplicate reviews; not committed |
